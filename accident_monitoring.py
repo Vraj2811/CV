@@ -2,7 +2,6 @@ import streamlit as st
 from parameters import *
 from ultralytics import YOLO
 import cv2
-import torch
 import supervision as sv
 import plotly.express as px
 import pandas as pd
@@ -137,7 +136,7 @@ if run:
         fig = px.bar(df_melted, x='Time', y='Instances', color='Accident Type', barmode='group',
                         labels={'Instances': 'Number of Instances', 'Time': 'Time'},
                         title='Accident Instances Over Time')
-        sec_dash_A_1.plotly_chart(fig)
+        sec_dash_A_1.plotly_chart(fig, use_container_width=True, key=f"accident_chart_{image_index}")
     
         #endregion
 

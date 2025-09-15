@@ -1,0 +1,19 @@
+import torch
+from DA.depth_anything_v2.dpt import DepthAnythingV2
+
+def get_depth_model(device):
+    model_configs = {
+        'vits': {'encoder': 'vits', 'features': 64, 'out_channels': [48, 96, 192, 384]},
+        'vitb': {'encoder': 'vitb', 'features': 128, 'out_channels': [96, 192, 384, 768]},
+        'vitl': {'encoder': 'vitl', 'features': 256, 'out_channels': [256, 512, 1024, 1024]},
+        'vitg': {'encoder': 'vitg', 'features': 384, 'out_channels': [1536, 1536, 1536, 1536]}
+    }
+
+    encoder = 'vitb' # or 'vits', 'vitb', 'vitg'
+
+    model = DepthAnythingV2(**model_configs[encoder])
+    model.load_state_dict(torch.load(f'depth_anything_v2_vitb.pth'))
+    model = model.to(device).eval()
+    # depth = model.infer_image(raw_img) # HxW raw depth map in numpy
+
+    return model

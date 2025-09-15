@@ -1,7 +1,6 @@
 
 import streamlit as st
 import cv2
-import torch
 import numpy as np
 import pandas as pd
 import plotly.express as px
@@ -65,10 +64,35 @@ def load_text_model(model_key, classes):
     Load and cache your YOLOWorld model based on selected model size.
     Then set the text prompt classes.
     """
-    model_path = MODEL_MAP_SET_TEXT[model_key]  # e.g., "YOLO-World/text-model-large.pt"
-    model = YOLOWorld(model_path)
-    model.set_classes(classes)
-    return model
+    try:
+        model_path = MODEL_MAP_SET_TEXT[model_key]  # e.g., "YOLO-World/text-model-large.pt"
+        model = YOLOWorld(model_path)
+        model.set_classes(classes)
+        return model
+    except ImportError as e:
+        if "clip" in str(e).lower():
+            st.error("""
+            🚨 **Missing CLIP Dependency**
+
+            The CLIP library is required for text-based detection. Please install it using:
+            ```bash
+            pip install git+https://github.com/openai/CLIP.git
+            ```
+            """)
+        else:
+            st.error(f"Import error: {e}")
+        return None
+    except Exception as e:
+        st.error(f"Error loading YOLOWorld model: {e}")
+        # Fallback to regular YOLO model
+        try:
+            from ultralytics import YOLO
+            fallback_model = YOLO("yolov8n.pt")
+            st.warning("⚠️ Using fallback YOLO model instead of YOLOWorld")
+            return fallback_model
+        except Exception as fallback_error:
+            st.error(f"Fallback model loading failed: {fallback_error}")
+            return None
 
 # ----------------------------------------------------------
 #               STREAMLIT PAGE CONFIG & TITLE
@@ -195,6 +219,12 @@ if run_app and not stop_app:
     # Load and optimize model
     model_size_key = st.session_state["text_model_size"]
     model = load_text_model(model_size_key, detection_classes)
+
+    # Check if model loading failed
+    if model is None:
+        st.error("❌ Failed to load text-based detection model. Please check dependencies and try again.")
+        st.stop()
+
     model = optimize_model_for_device(model, device)
 
     # Get inference settings
@@ -449,7 +479,7 @@ if run_app and not stop_app:
             if len(types_list) > 0:
                 df_dist = pd.DataFrame(zip(types_list, count_list), columns=["Type", "Count"])
                 fig_dist = px.pie(df_dist, values='Count', names='Type', title='Object(s) Distribution', hole=0.3)
-                sec_dash_A_1.plotly_chart(fig_dist, use_container_width=True)
+                sec_dash_A_1.plotly_chart(fig_dist, use_container_width=True, key=f"text_dist_{image_index}")
 
             # (b) Object(s) distribution by lanes
             types_list_combined = []
@@ -468,7 +498,7 @@ if run_app and not stop_app:
                     df_lane, x='Type', y='Count', color='Lane',
                     title='Object(s) Distribution by Lanes', barmode='group'
                 )
-                sec_dash_A_2.plotly_chart(fig_lane, use_container_width=True)
+                sec_dash_A_2.plotly_chart(fig_lane, use_container_width=True, key=f"text_lane_{image_index}")
 
             # (c) Object(s) in scene (total)
             time_list  = list(vehicle_in_scene_map.keys())
@@ -479,7 +509,7 @@ if run_app and not stop_app:
                     df_scene, x='Time', y='Count', 
                     title='Object(s) In Scene', markers=True
                 )
-                sec_dash_B_1.plotly_chart(fig_scene, use_container_width=True)
+                sec_dash_B_1.plotly_chart(fig_scene, use_container_width=True, key=f"text_scene_{image_index}")
 
             # (d) Object(s) in scene by lanes
             time_list_combined = []
@@ -500,7 +530,7 @@ if run_app and not stop_app:
                     df_lane_time, x='Time', y='Count', color='Lane',
                     title='Object(s) In Scene by Lanes'
                 )
-                sec_dash_B_2.plotly_chart(fig_lane_time, use_container_width=True)
+                sec_dash_B_2.plotly_chart(fig_lane_time, use_container_width=True, key=f"text_lane_time_{image_index}")
 
             # (e) Object(s) speed class wise
             if vehicle_speed_class_map:
@@ -515,7 +545,7 @@ if run_app and not stop_app:
                     title='Object(s) Speed Analysis', labels={'Type': 'Type', 'Avg. Speed': 'Speed (km/h)'},
                     color='Type'
                 )
-                sec_dash_C_1.plotly_chart(fig_speed_cls, use_container_width=True)
+                sec_dash_C_1.plotly_chart(fig_speed_cls, use_container_width=True, key=f"text_speed_cls_{image_index}")
 
             # (f) Object(s) speed time wise
             time_list_spd  = list(vehicle_speed_time_map.keys())
@@ -527,7 +557,7 @@ if run_app and not stop_app:
                     title='Object(s) Speed Analysis',
                     labels={'Time': 'Time (s)', 'Avg. Speed': 'Avg. Speed (km/h)'}
                 )
-                sec_dash_C_2.plotly_chart(fig_spd_time, use_container_width=True)
+                sec_dash_C_2.plotly_chart(fig_spd_time, use_container_width=True, key=f"text_speed_time_{image_index}")
 
         # Compute approximate FPS (optional)
         fps_counter += 1
